@@ -169,6 +169,7 @@ footer a{color:var(--accent);font-weight:600}
 <section id="mapSection">
   <h2>Мапа: дзе як казалі</h2>
   <p class="sub">Кожная кропка — населены пункт, дзе мовазнаўцы запісалі слова. Навядзіце або націсніце на варыянт у спісе: яго кропкі застануцца яркімі, астатнія зацямняцца. Так працуе ўвесь будучы атлас.</p>
+  <p class="sub">Чаму кропкі не падыходзяць шчыльна да межаў? Гэта не ўсе населеныя пункты краіны, а сетка пунктаў абследавання атласа — прыкладна 180–216 вёсак, дзе мовазнаўцы запісвалі гаворку. Паміж пунктамі дзясяткі кіламетраў, таму каля межаў і ў рэдканаселеных месцах кропак менш, а крайнія вёскі могуць стаяць далёка ад мяжы. Гэта ўласцівасць крыніцы, а не памылка мапы.</p>
   <div class="card map-card">
     <div class="map-head">
       <h3 id="mapTitle">Каляды</h3>
@@ -310,7 +311,8 @@ footer a{color:var(--accent);font-weight:600}
 
 <footer>
   <p><b>Крыніца.</b> «Лексічны атлас беларускіх народных гаворак» (ЛАБНГ), Інстытут мовазнаўства НАН Беларусі; электронная версія — philology.by. Арыгінал карты «Каляды» (т. 3, № 281): <a href="https://res.cloudinary.com/philology/image/upload/labng/3-281.pdf" target="_blank" rel="noopener">PDF карты</a>.</p>
-  <p><b>Як чытаць мапы.</b> Матэрыял атласа — сельскія гаворкі другой паловы XX стагоддзя, гэта не сённяшняя мова гарадоў. Кропкі распазнаны з карт аўтаматычна і стаяць прыблізна, з дакладнасцю да некалькіх кіламетраў; назвы вёсак пакуль не прывязаны. Алічбоўка пілотная: менш упэўненыя кропкі пазначаны пункцірным контурам, а карта галалёду паказана групоўкамі па каранях.</p>
+  <p><b>Як чытаць мапы.</b> Матэрыял атласа — сельскія гаворкі другой паловы XX стагоддзя, гэта не сённяшняя мова гарадоў. Кропкі распазнаны з карт аўтаматычна і стаяць прыблізна, з дакладнасцю да некалькіх кіламетраў; назвы вёсак пакуль не прывязаны. Калі прыблізнае месца крайняй кропкі выходзіла за контур краіны, яна паказана ўнутры, каля самой мяжы. Алічбоўка пілотная: менш упэўненыя кропкі пазначаны пункцірным контурам, а карта галалёду паказана групоўкамі па каранях.</p>
+  <p><b>Што такое легенда карты.</b> У куце кожнай карты атласа стаіць спіс: кожны варыянт слова пазначаны сваім значком — кругам, трыкутнікам, зорачкай. Гэта і ёсць легенда. Менавіта па ёй мы чытаем карту: бяром значкі з легенды і шукаем такія ж на самой мапе — так з паперовай карты атрымліваюцца кропкі, якія вы бачыце вышэй, толькі замест значкоў у нас колеры.</p>
   <p>Спакойных Калядаў — як бы іх у вас ні звалі.</p>
 </footer>
 </div>
@@ -335,6 +337,60 @@ var LON0=23.1,LON1=32.9,LAT0=51.15,LAT1=56.35,KX=Math.cos(53.8*Math.PI/180);
 var W=760,H=Math.round(W*(LAT1-LAT0)/((LON1-LON0)*KX));
 function X(lon){return (lon-LON0)/(LON1-LON0)*W}
 function Y(lat){return (LAT1-lat)/(LAT1-LAT0)*H}
+/* Кропкі стаяць прыблізна (каліброўка па гратыкуле, дакладнасць некалькі км),
+   таму крайнія пункты могуць на некалькі км выйсці за контур краіны.
+   Гарады-арыенціры пры гэтым сядзяць правільна, сістэматычнага зруху няма:
+   зрушваем толькі самі крайнія кропкі ўнутр, да мяжы, каб ніводная не
+   стаяла візуальна па-за краінай. Відавочна памылковыя далёкія кропкі
+   з нізкай упэўненасцю (больш за 30 px ад мяжы) прыбіраем зусім. */
+var RING=BOUNDARY[0].map(function(p){return [X(p[0]),Y(p[1])]});
+function inRing(x,y){
+  var c=false;
+  for(var i=0,j=RING.length-1;i<RING.length;j=i++){
+    var xi=RING[i][0],yi=RING[i][1],xj=RING[j][0],yj=RING[j][1];
+    if(((yi>y)!==(yj>y))&&(x<(xj-xi)*(y-yi)/(yj-yi)+xi))c=!c;
+  }
+  return c;
+}
+function nearestOnRing(x,y){
+  var best=1e18,bx=0,by=0;
+  for(var i=0,j=RING.length-1;i<RING.length;j=i++){
+    var ax=RING[j][0],ay=RING[j][1],dx=RING[i][0]-ax,dy=RING[i][1]-ay;
+    var t=dx*dx+dy*dy?((x-ax)*dx+(y-ay)*dy)/(dx*dx+dy*dy):0;
+    t=Math.max(0,Math.min(1,t));
+    var qx=ax+t*dx,qy=ay+t*dy,d=(x-qx)*(x-qx)+(y-qy)*(y-qy);
+    if(d<best){best=d;bx=qx;by=qy}
+  }
+  return [bx,by,Math.sqrt(best)];
+}
+function clampPoint(p){
+  var x=X(p[0]),y=Y(p[1]),inside=inRing(x,y),n=nearestOnRing(x,y);
+  var MARGIN=6.5; /* радыус кропкі + запас, каб увесь кружок быў унутры */
+  if(inside&&n[2]>=MARGIN)return p;
+  if(!inside&&n[2]>30)return null;
+  var vx,vy,len;
+  if(inside&&n[2]>0.01){vx=x-n[0];vy=y-n[1];len=n[2]}
+  else if(!inside){vx=n[0]-x;vy=n[1]-y;len=n[2]||1}
+  else{vx=X(28)-x;vy=Y(53.8)-y;len=Math.hypot(vx,vy)||1}
+  vx/=len;vy/=len;
+  var base=inside?[x,y]:[n[0],n[1]];
+  var steps=inside?[MARGIN-n[2],10,16,24]:[MARGIN,10,16,24,36];
+  for(var s=0;s<steps.length;s++){
+    var tx=base[0]+vx*steps[s],ty=base[1]+vy*steps[s];
+    if(inRing(tx,ty)&&nearestOnRing(tx,ty)[2]>=5){
+      return [LON0+tx/W*(LON1-LON0),LAT1-ty/H*(LAT1-LAT0),p[2]];
+    }
+  }
+  return inside?p:null;
+}
+Object.keys(DATA).forEach(function(key){
+  var c=DATA[key],total=0;
+  c.groups.forEach(function(g){
+    g[2]=g[2].map(clampPoint).filter(function(p){return p!==null});
+    total+=g[2].length;
+  });
+  c.total=total;
+});
 var svg=document.getElementById('map');
 svg.setAttribute('viewBox','0 0 '+W+' '+H);
 var NS='http://www.w3.org/2000/svg';
